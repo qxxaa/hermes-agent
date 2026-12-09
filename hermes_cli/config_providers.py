@@ -390,12 +390,23 @@ def _entries_for_route(
     target_url = normalize_route_base_url(base_url)
     if not target_url:
         return
+    from hermes_cli.models import normalize_opencode_base_url, opencode_provider_family
+
+    exact, stripped = [], []
     for entry in custom_providers:
         if not isinstance(entry, dict):
             continue
         entry_url = normalize_route_base_url(entry.get("base_url"))
-        if entry_url and entry_url == target_url:
-            yield entry
+        if not entry_url:
+            continue
+        if entry_url == target_url:
+            exact.append(entry)
+            continue
+        # OpenCode's Anthropic route is the same entry with /v1 removed.
+        family = opencode_provider_family(entry.get("provider_key") or entry.get("name"))
+        if family and normalize_opencode_base_url(family, "anthropic_messages", entry_url) == target_url:
+            stripped.append(entry)
+    yield from exact or stripped
 
 
 def get_custom_provider_api_mode(
