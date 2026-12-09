@@ -989,17 +989,18 @@ def _resolve_named_custom_runtime(*, requested_provider: str, explicit_api_key: 
         # name as the non-pool result carries it: the client binds this entry's headers by it.
         _apply_custom_provider_extras(custom_provider, target_model, pool_result)
         pool_result.setdefault("requested_provider", requested_provider)
-        return pool_result
-    # An explicit --api-key wins as the one-off recovery escape hatch. ``key_cmd`` credentials are
-    # minted per request (short-lived bearers would go stale mid-session); both wire clients accept a
-    # callable api_key (the Entra ID contract). A declared credential that resolves to nothing gets no
-    # implicit host-gated env key: on the entry's built-in's host that is another account's key.
-    api_key: Any = explicit_key if rp.has_usable_secret(explicit_key) else _named_entry_key(
-        rp, custom_provider, base_url, str(custom_provider.get("name", requested_provider) or "custom"))
-    result = _custom_runtime(rp, base_url, api_key, custom_provider.get("api_mode"),
-                             source=f"custom_provider:{custom_provider.get('name', requested_provider)}",
-                             requested_provider=requested_provider)
-    _apply_custom_provider_extras(custom_provider, target_model, result)
+        result = pool_result
+    else:
+        # An explicit --api-key wins as the one-off recovery escape hatch. ``key_cmd`` credentials are
+        # minted per request (short-lived bearers would go stale mid-session); both wire clients accept a
+        # callable api_key (the Entra ID contract). A declared credential that resolves to nothing gets no
+        # implicit host-gated env key: on the entry's built-in's host that is another account's key.
+        api_key: Any = explicit_key if rp.has_usable_secret(explicit_key) else _named_entry_key(
+            rp, custom_provider, base_url, str(custom_provider.get("name", requested_provider) or "custom"))
+        result = _custom_runtime(rp, base_url, api_key, custom_provider.get("api_mode"),
+                                 source=f"custom_provider:{custom_provider.get('name', requested_provider)}",
+                                 requested_provider=requested_provider)
+        _apply_custom_provider_extras(custom_provider, target_model, result)
     # OpenCode-family custom providers (opencode-go/zen names, or opencode.ai hosts) serve models
     # on different API surfaces — a static api_mode 503s for /v1/responses-only models. Re-derive
     # api_mode from the model and normalize /v1 like the built-in paths.
