@@ -323,18 +323,23 @@ class TestMidTurnCompactionWireBackfill:
             row_id = transcript_rows(db, "s1")[0]["id"]
             agent = self._send_agent(db=db, persistence=db)
 
-            # Missing _row_id on a committed row: fail closed to bare committed bytes.
+            # Missing _row_id on a committed row: durable plugin_user_context fails
+            # closed to bare committed bytes; ephemeral ext_prefetch_cache still ships
+            # on the current turn's wire copy without stamping api_content.
+            from agent.memory_context import build_memory_context_block
+            expected_wire = bare + "\n\n" + build_memory_context_block("RECALLED")
             unaddressed = {"role": "user", "content": bare, "_db_persisted": True}
             api_msgs, _ = build_api_messages(
                 agent, [unaddressed], current_turn_user_idx=0,
                 ext_prefetch_cache="RECALLED", plugin_user_context="CTX",
                 moa_config=None, active_system_prompt="",
             )
-            assert api_msgs[0]["content"] == bare
+            assert api_msgs[0]["content"] == expected_wire
+            assert "CTX" not in api_msgs[0]["content"]
             assert "api_content" not in unaddressed
             assert transcript_rows(db, "s1")[0]["api_content"] is None
 
-            # Archived row (CAS refuses): fail closed to bare committed bytes.
+            # Archived row (CAS refuses): durable context fails closed; ephemeral prefetch ships on wire.
             db.messages.compact("s1", [NewMessage.from_live({"role": "user", "content": bare})])
             archived = {"role": "user", "content": bare, "_db_persisted": True, "_row_id": row_id}
             api_msgs, _ = build_api_messages(
@@ -342,7 +347,8 @@ class TestMidTurnCompactionWireBackfill:
                 ext_prefetch_cache="RECALLED", plugin_user_context="CTX",
                 moa_config=None, active_system_prompt="",
             )
-            assert api_msgs[0]["content"] == bare
+            assert api_msgs[0]["content"] == expected_wire
+            assert "CTX" not in api_msgs[0]["content"]
             assert "api_content" not in archived
         finally:
             db.close()
