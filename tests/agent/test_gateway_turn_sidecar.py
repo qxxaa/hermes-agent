@@ -156,9 +156,9 @@ class TestStringContentSidecarDelivery:
         msg = ctx.messages[ctx.current_turn_user_idx]
         assert msg["content"] == "hello"
         assert msg["api_content"] == "hello\n\n" + RESET_NOTE
-        # The composed bytes match what conversation_loop would send.
+        # The composed durable sidecar excludes ephemeral ext_prefetch_cache.
         assert msg["api_content"] == compose_user_api_content(
-            "hello", ctx.ext_prefetch_cache, ctx.plugin_user_context
+            "hello", "", ctx.plugin_user_context
         )
         # Consumed: a later turn on the same cached agent replays nothing.
         assert agent._gateway_turn_context_notes == ""
