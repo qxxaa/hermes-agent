@@ -269,7 +269,7 @@ class TestPrologueStamping:
         msg = ctx.messages[ctx.current_turn_user_idx]
         assert msg["content"] == "hello"  # clean content untouched
         assert msg["api_content"] == compose_user_api_content(
-            "hello", ctx.ext_prefetch_cache, ctx.plugin_user_context
+            "hello", "", ctx.plugin_user_context
         )
         assert msg["api_content"] == "hello\n\nPLUGIN-CTX"
         # The early persist saw the stamped sidecar (written in one insert).

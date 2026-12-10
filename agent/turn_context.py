@@ -1731,7 +1731,8 @@ def build_turn_context(
     if not plugin_block_message:
         _maybe_title_session_at_turn_start(agent, messages, title_user_message)
 
-    _stamp_turn_user_row(agent, messages, current_turn_user_idx, ext_prefetch_cache, plugin_user_context,
+    # External memory prefetch is wire-only: never hand it to the durable row.
+    _stamp_turn_user_row(agent, messages, current_turn_user_idx, "", plugin_user_context,
                          plugin_block_message, original_user_message, preflight_compressed=compaction.compressed)
 
     _persist_turn_start(agent, messages, conversation_history, pending_cli_message)
@@ -1866,20 +1867,28 @@ def build_api_messages(
         if isinstance(api_msg, dict) and (_replay_tokens := stamped_reasoning_tokens(msg)):
             api_msg[REQUEST_REASONING_TOKENS] = _replay_tokens
 
-        # Inject ephemeral context (memory prefetch + pre_llm_call user hooks)
-        # at API time only; `messages` is untouched beyond the api_content stamp.
+        # Inject durable context via api_content sidecar, and external memory prefetch
+        # strictly on the current turn's wire copy (never persisted or replayed).
         if msg is current_turn_message and msg.get("role") == "user":
             if isinstance(_api_content, str) and _api_content:
                 # Reuse the prologue's stamp so sidecar and wire cannot drift
                 # and every pass this turn sends identical bytes.
                 api_msg["content"] = _api_content
             else:
-                # Callers that bypass the prologue stamping: compose live.
+                # Callers that bypass the prologue stamping: compose durable context live.
                 _composed = compose_user_api_content(
-                    api_msg.get("content", ""), ext_prefetch_cache, plugin_user_context
+                    api_msg.get("content", ""), "", plugin_user_context
                 )
                 if _composed is not None and _backfill_committed_api_content(agent, msg, _composed):
                     api_msg["content"] = _composed
+            if isinstance(ext_prefetch_cache, str) and ext_prefetch_cache:
+                _fenced = build_memory_context_block(ext_prefetch_cache)
+                if _fenced:
+                    _cur = api_msg.get("content")
+                    if isinstance(_cur, str):
+                        api_msg["content"] = (_cur + "\n\n" + _fenced) if _cur else _fenced
+                    elif isinstance(_cur, list):
+                        api_msg["content"] = [*_cur, {"type": "text", "text": _fenced}]
         elif msg is overlay:
             # No row proves this turn (a context engine rebuilt the rows): nothing durable is overridden, but the
             # turn's ephemeral context still reaches the request (wire copy only), on every iteration.
