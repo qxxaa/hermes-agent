@@ -642,6 +642,85 @@ def _models_dev_pricing_entry(route: BillingRoute) -> Optional[PricingEntry]:
     )
 
 
+def _normalize_pricing_base_url(url: Optional[str]) -> str:
+    raw = (url or "").strip().rstrip("/").lower()
+    if raw.endswith("/v1"):
+        raw = raw[:-3].rstrip("/")
+    return raw
+
+
+def _lookup_config_pricing(route: BillingRoute) -> Optional[PricingEntry]:
+    """Read per-model USD/1M-token pricing overrides from ``providers.*.models.<id>.pricing``."""
+    try:
+        from hermes_cli.config import read_raw_config
+
+        raw = read_raw_config()
+    except Exception:
+        return None
+    if not isinstance(raw, dict):
+        return None
+
+    route_url = _normalize_pricing_base_url(route.base_url)
+    route_provider = (route.provider or "").strip().lower()
+    route_model = (route.model or "").strip()
+    route_model_lower = route_model.lower()
+
+    candidates: list[tuple[str, dict[str, Any]]] = []
+    providers_cfg = raw.get("providers")
+    if isinstance(providers_cfg, dict):
+        for name, cfg in providers_cfg.items():
+            if isinstance(cfg, dict):
+                candidates.append((str(name).strip().lower(), cfg))
+    custom_list = raw.get("custom_providers")
+    if isinstance(custom_list, list):
+        for cfg in custom_list:
+            if isinstance(cfg, dict):
+                candidates.append((str(cfg.get("name") or "").strip().lower(), cfg))
+
+    for name, cfg in candidates:
+        entry_url = _normalize_pricing_base_url(cfg.get("base_url"))
+        url_match = bool(route_url and entry_url and route_url == entry_url)
+        name_match = bool(route_provider and route_provider != "custom" and name == route_provider)
+        if not (url_match or name_match):
+            continue
+        models_cfg = cfg.get("models")
+        if not isinstance(models_cfg, dict):
+            continue
+        model_meta = models_cfg.get(route_model)
+        if not isinstance(model_meta, dict):
+            model_meta = next(
+                (v for k, v in models_cfg.items() if isinstance(v, dict) and str(k).strip().lower() == route_model_lower),
+                None,
+            )
+        if not isinstance(model_meta, dict):
+            continue
+        pricing = model_meta.get("pricing")
+        if not isinstance(pricing, dict):
+            continue
+
+        def rate(key: str) -> Optional[Decimal]:
+            val = _to_decimal(pricing.get(key))
+            if val is None or not val.is_finite() or val < 0:
+                return None
+            return val
+
+        inp = rate("input")
+        out = rate("output")
+        cache_read = rate("cache_read")
+        cache_write = rate("cache_write")
+        if inp is None and out is None and cache_read is None and cache_write is None:
+            continue
+        return PricingEntry(
+            input_cost_per_million=inp,
+            output_cost_per_million=out,
+            cache_read_cost_per_million=cache_read,
+            cache_write_cost_per_million=cache_write,
+            source="user_override",
+            pricing_version="config.yaml",
+        )
+    return None
+
+
 def get_pricing_entry(
     model_name: str, provider: Optional[str] = None, base_url: Optional[str] = None,
     api_key: Optional[str] = None,
@@ -651,6 +730,10 @@ def get_pricing_entry(
         return _INCLUDED_ENTRY
     if route.provider == "openrouter":
         return _openrouter_pricing_entry(route)
+
+    config_entry = _lookup_config_pricing(route)
+    if config_entry:
+        return config_entry
 
     bundled_entry = _lookup_official_docs_pricing(route)
     if bundled_entry:

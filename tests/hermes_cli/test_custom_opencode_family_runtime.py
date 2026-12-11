@@ -77,3 +77,36 @@ class TestCustomOpencodeFamilyRuntime:
         _bridge_env("my-oc-proxy", default="gpt-5.6-luna")
         r = _resolve("my-oc-proxy", "gpt-5.6-luna")
         assert r["api_mode"] == "codex_responses"
+
+    def test_pooled_opencode_zen_custom_provider_derives_api_mode_per_model(self, monkeypatch, tmp_path):
+        """Pooled providers.opencode-zen entries must still derive api_mode per model."""
+        from hermes_cli import runtime_provider
+
+        hermes_home = tmp_path / ".hermes"
+        hermes_home.mkdir()
+        monkeypatch.setenv("HERMES_HOME", str(hermes_home))
+        (hermes_home / "config.yaml").write_text(
+            """
+model:
+  provider: opencode-zen
+  default: gemini-4-neon
+providers:
+  opencode-zen:
+    base_url: http://excalibur:4141/v1
+"""
+        )
+
+        def fake_pool(base_url, provider, api_mode, *, provider_name=None):
+            return {
+                "provider": "custom",
+                "api_mode": api_mode or "chat_completions",
+                "base_url": base_url,
+                "api_key": "sk-pooled",
+                "source": f"pool:{provider_name}",
+            }
+
+        monkeypatch.setattr(runtime_provider, "_try_resolve_from_custom_pool", fake_pool)
+
+        assert _resolve("opencode-zen", "gpt-6.1-terra")["api_mode"] == "codex_responses"
+        assert _resolve("opencode-zen", "gemini-4-neon")["api_mode"] == "chat_completions"
+        assert _resolve("opencode-zen", "claude-sonnet-5.5")["api_mode"] == "anthropic_messages"

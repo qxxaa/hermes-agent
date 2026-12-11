@@ -1473,7 +1473,7 @@ def build_turn_context(
             _withhold_blocked_prompt(agent, messages[current_turn_user_idx], original_user_message)
         elif isinstance(messages[current_turn_user_idx].get("content"), list):
             _append_multimodal_context(
-                agent, messages[current_turn_user_idx], ext_prefetch_cache, plugin_user_context,
+                agent, messages[current_turn_user_idx], "", plugin_user_context,
                 preflight_compressed=compaction.compressed,
             )
         elif not moa_active and getattr(agent, "api_mode", None) != "codex_app_server":
@@ -1486,7 +1486,7 @@ def build_turn_context(
                     user_message, persist_user_timestamp, tz=get_timezone()
                 )
             _stamp_api_content_sidecar(
-                agent, messages, current_turn_user_idx, ext_prefetch_cache,
+                agent, messages, current_turn_user_idx, "",
                 plugin_user_context, preflight_compressed=compaction.compressed,
                 api_user_content=api_user_content,
             )
@@ -1633,22 +1633,30 @@ def build_api_messages(
         if isinstance(api_msg, dict) and (_replay_tokens := stamped_reasoning_tokens(msg)):
             api_msg[REQUEST_REASONING_TOKENS] = _replay_tokens
 
-        # Inject ephemeral context (memory prefetch + pre_llm_call user hooks)
-        # at API time only; `messages` is untouched beyond the api_content stamp.
+        # Inject durable context via api_content sidecar, and external memory prefetch
+        # strictly on the current turn's wire copy (never persisted or replayed).
         if msg is current_turn_message and msg.get("role") == "user":
             if isinstance(_api_content, str) and _api_content:
                 # Reuse the prologue's stamp so sidecar and wire cannot drift
                 # and every pass this turn sends identical bytes.
                 api_msg["content"] = _api_content
             else:
-                # Callers that bypass the prologue stamping: compose live.
+                # Callers that bypass the prologue stamping: compose durable context live.
                 _composed = compose_user_api_content(
-                    api_msg.get("content", ""), ext_prefetch_cache, plugin_user_context
+                    api_msg.get("content", ""), "", plugin_user_context
                 )
                 if _composed is not None and _backfill_committed_api_content(
                     agent, msg, _composed, moa_config=moa_config
                 ):
                     api_msg["content"] = _composed
+            if isinstance(ext_prefetch_cache, str) and ext_prefetch_cache:
+                _fenced = build_memory_context_block(ext_prefetch_cache)
+                if _fenced:
+                    _cur = api_msg.get("content")
+                    if isinstance(_cur, str):
+                        api_msg["content"] = (_cur + "\n\n" + _fenced) if _cur else _fenced
+                    elif isinstance(_cur, list):
+                        api_msg["content"] = [*_cur, {"type": "text", "text": _fenced}]
         elif (
             isinstance(_api_content, str) and _api_content
             and msg.get("role") in ("user", "assistant")
