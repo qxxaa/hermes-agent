@@ -85,6 +85,24 @@ def test_dotted_model_name_provider_allowlist_host_anchored():
     assert probe._anthropic_preserve_dots() is False
 
 
+def test_dotted_model_name_provider_allowlist_strips_custom_prefix():
+    """A named custom provider (``model.provider: custom:opencode-zen``) must match the
+    allowlist the same way the bare name does (#120344), or every dotted model id on that
+    route gets hyphenated and the upstream API rejects the mangled name."""
+    from run_agent import AIAgent
+
+    probe = object.__new__(AIAgent)
+    probe.base_url = ""
+    probe.provider = "custom:opencode-zen"
+    assert probe._anthropic_preserve_dots() is True
+    probe.provider = "opencode-zen"
+    assert probe._anthropic_preserve_dots() is True
+    probe.provider = "custom:minimax"
+    assert probe._anthropic_preserve_dots() is True
+    probe.provider = "custom:openai"
+    assert probe._anthropic_preserve_dots() is False
+
+
 def test_figma_remote_mcp_host_anchored():
     from tools.mcp.auth import _is_figma_remote_mcp
 

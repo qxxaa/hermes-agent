@@ -2170,14 +2170,16 @@ def opencode_provider_family(provider_id: Optional[str]) -> Optional[str]:
 
     Returns ``"opencode-zen"`` or ``"opencode-go"`` for the built-in providers AND for custom providers
     whose name extends a family slug (e.g. ``opencode-go-bridge`` pointing at
-    ``https://opencode.ai/zen/go/v1``, issue #85589). Matching is case-insensitive. Custom family providers
-    need the same per-model api_mode routing and /v1 base-url normalization as the built-ins — this
-    predicate is the single owner of that family-membership question; do not re-implement it inline.
+    ``https://opencode.ai/zen/go/v1``, issue #85589). Matching is case-insensitive. A ``custom:`` prefix
+    (``model.provider: custom:opencode-zen``) is stripped first, so a named custom provider's family is
+    recognized the same way as the bare name (#120344). Custom family providers need the same per-model
+    api_mode routing and /v1 base-url normalization as the built-ins — this predicate is the single owner
+    of that family-membership question; do not re-implement it inline.
     """
-    raw = str(provider_id or "").strip().lower()
+    raw = str(provider_id or "").strip().lower().removeprefix("custom:")
     if not raw:
         return None
-    canonical = normalize_provider(provider_id)
+    canonical = normalize_provider(raw)
     if canonical in _OPENCODE_FAMILIES:
         return canonical
     return next((f for f in _OPENCODE_FAMILIES if raw.startswith(f)), None)

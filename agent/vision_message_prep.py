@@ -350,11 +350,21 @@ class VisionMessagePrepMixin:
         The provided model identifier is invalid``. Regression for #11976; mirrors the opencode-go fix for
         #5211
         """
-        if (getattr(self, "provider", "") or "").lower() in {
+        if (getattr(self, "provider", "") or "").lower().removeprefix("custom:") in {
             "alibaba", "minimax", "minimax-cn", "opencode-go", "opencode-zen", "zai", "bedrock", "xiaomi", "vertex",
         }:
             return True
-        base = (getattr(self, "base_url", "") or "").lower()
+        # Pooled custom entries report provider "custom"; the route still names the family.
+        from hermes_cli.config_providers import _entries_for_route
+        from hermes_cli.models import opencode_provider_family
+
+        route = getattr(self, "base_url", "") or ""
+        if any(
+            opencode_provider_family(entry.get("provider_key") or entry.get("name"))
+            for entry in _entries_for_route(route, None, None)
+        ):
+            return True
+        base = route.lower()
         host = base_url_hostname(base)
         return (
             "dashscope" in host
