@@ -312,7 +312,7 @@ class VisionMessagePrepMixin:
         The provided model identifier is invalid``. Regression for #11976; mirrors the opencode-go fix for
         #5211
         """
-        if (getattr(self, "provider", "") or "").lower() in {
+        if (getattr(self, "provider", "") or "").lower().removeprefix("custom:") in {
             "alibaba", "minimax", "minimax-cn", "opencode-go", "opencode-zen", "zai", "bedrock", "xiaomi", "vertex",
         }:
             return True
