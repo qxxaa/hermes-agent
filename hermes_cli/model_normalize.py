@@ -212,8 +212,6 @@ def normalize_model_for_provider(model_input: str, target_provider: str) -> str:
     if _oc_family is not None:
         if "/" in name:
             name = name.split("/", 1)[1].strip() or name
-        if _oc_family == "opencode-zen" and name.lower().startswith("claude-"):
-            return _dots_to_hyphens(name)
         return name
 
     if provider in _DOT_TO_HYPHEN_PROVIDERS:

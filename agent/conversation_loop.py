@@ -1464,6 +1464,7 @@ class _LoopState:
     _plugin_user_context: Any
     _ext_prefetch_cache: Any
     _spoken_reply_note: Any
+    message_timestamp_replay_enabled: Any
     # Turn-scoped state (rebound by the phases).
     messages: Any
     active_system_prompt: Any
@@ -1534,6 +1535,7 @@ _CTX_FIELDS = frozenset({
     "user_message", "original_user_message", "conversation_history", "effective_task_id", "turn_id",
     "_should_review_memory", "_plugin_user_context", "_ext_prefetch_cache", "messages",
     "active_system_prompt", "current_turn_user_idx", "_preflight_compression_blocked", "_spoken_reply_note",
+    "message_timestamp_replay_enabled",
 })
 # Keyword names each phase helper takes (minus ``agent``), cached per function object.
 _PHASE_PARAMS: dict[Any, tuple] = {}
@@ -1660,6 +1662,7 @@ def _run_conversation_turn(
     turn_author: Optional[dict[str, Any]] = None,
     title_user_message: Optional[str] = None,
     prelude: Optional[Prelude] = None,
+    message_timestamp_handling: str = "agent",
 ) -> dict[str, Any]:
     """Run a complete conversation with tool calling until completion; returns the result dict.
 
@@ -1700,6 +1703,7 @@ def _run_conversation_turn(
             persist_user_platform_id=persist_user_platform_id,
             persist_user_message_uid=persist_user_message_uid,
             turn_author=turn_author,
+            message_timestamp_handling=message_timestamp_handling,
             restore_or_build_system_prompt=_restore_or_build_system_prompt,
             install_safe_stdio=_install_safe_stdio,
             sanitize_surrogates=_sanitize_surrogates,
@@ -1815,7 +1819,7 @@ def run_conversation(
     turn_author: Optional[dict[str, Any]] = None,
     title_user_message: Optional[str] = None,
     prelude: Optional[Prelude] = None,
-    *, hold_silence_reply: bool = False,
+    *, hold_silence_reply: bool = False, message_timestamp_handling: str = "agent",
 ) -> dict[str, Any]:
     """Run one turn (see ``_run_conversation_turn``) and export the current-turn boundary.
 
@@ -1859,6 +1863,7 @@ def run_conversation(
                 turn_author=turn_author,
                 title_user_message=title_user_message,
                 prelude=prelude,
+                message_timestamp_handling=message_timestamp_handling,
             )
         finally:
             from agent.turn_usage import flush_pending_moa_usage

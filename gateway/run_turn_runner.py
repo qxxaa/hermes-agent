@@ -1361,7 +1361,9 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                         raise TurnAbandoned(ctx.session_key)
                     from agent.anthropic_credentials import capture_claude_code_refusal
                     with capture_claude_code_refusal() as claude_refused:
-                        result = agent.run_conversation(api_message, **kwargs)
+                        result = agent.run_conversation(
+                            api_message, message_timestamp_handling="gateway_prepared", **kwargs
+                        )
                         _apply_claude_code_refusal_if_applicable(result, agent, claude_refused())
                 finally:
                     agent._silence_marker_needs_reply = False

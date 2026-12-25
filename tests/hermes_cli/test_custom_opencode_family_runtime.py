@@ -77,3 +77,77 @@ class TestCustomOpencodeFamilyRuntime:
         _bridge_env("my-oc-proxy", default="gpt-5.6-luna")
         r = _resolve("my-oc-proxy", "gpt-5.6-luna")
         assert r["api_mode"] == "codex_responses"
+
+    def test_pooled_opencode_zen_custom_provider_derives_api_mode_per_model(self, monkeypatch, tmp_path):
+        """Pooled providers.opencode-zen entries must still derive api_mode per model."""
+        from hermes_cli import runtime_provider
+
+        hermes_home = tmp_path / ".hermes"
+        hermes_home.mkdir()
+        monkeypatch.setenv("HERMES_HOME", str(hermes_home))
+        (hermes_home / "config.yaml").write_text(
+            """
+model:
+  provider: opencode-zen
+  default: gemini-4-neon
+providers:
+  opencode-zen:
+    base_url: http://excalibur:4141/v1
+"""
+        )
+
+        def fake_pool(base_url, provider, api_mode, *, provider_name=None):
+            return {
+                "provider": "custom",
+                "api_mode": api_mode or "chat_completions",
+                "base_url": base_url,
+                "api_key": "sk-pooled",
+                "source": f"pool:{provider_name}",
+            }
+
+        monkeypatch.setattr(runtime_provider, "_try_resolve_from_custom_pool", fake_pool)
+
+        assert _resolve("opencode-zen", "gpt-6.1-terra")["api_mode"] == "codex_responses"
+        assert _resolve("opencode-zen", "gemini-4-neon")["api_mode"] == "chat_completions"
+        assert _resolve("opencode-zen", "claude-sonnet-5.5")["api_mode"] == "anthropic_messages"
+
+
+def _write_route_config(monkeypatch, tmp_path, body):
+    hermes_home = tmp_path / ".hermes"
+    hermes_home.mkdir()
+    monkeypatch.setenv("HERMES_HOME", str(hermes_home))
+    (hermes_home / "config.yaml").write_text("providers:\n" + body)
+
+
+def _context_length(base_url):
+    from hermes_cli.config_providers import get_custom_provider_context_length
+
+    return get_custom_provider_context_length("claude-sonnet-5.6", base_url)
+
+
+def _entry(name, base_url, context_length):
+    return (
+        f"  {name}:\n    base_url: {base_url}\n    models:\n"
+        f"      claude-sonnet-5.6:\n        context_length: {context_length}\n"
+    )
+
+
+class TestOpencodeStrippedRouteKeepsModelSettings:
+    """Claude runs on the /v1-stripped URL; the entry's per-model block must still apply."""
+
+    def test_stripped_route_finds_model_settings(self, monkeypatch, tmp_path):
+        _write_route_config(monkeypatch, tmp_path, _entry("opencode-zen", "http://proxy.test:4141/v1", 500000))
+        assert _context_length("http://proxy.test:4141") == 500000
+
+    def test_exact_route_beats_stripped_match(self, monkeypatch, tmp_path):
+        _write_route_config(
+            monkeypatch,
+            tmp_path,
+            _entry("opencode-zen", "http://proxy.test:4141/v1", 500000)
+            + _entry("opencode-zen-root", "http://proxy.test:4141", 300000),
+        )
+        assert _context_length("http://proxy.test:4141") == 300000
+
+    def test_other_providers_get_no_v1_leniency(self, monkeypatch, tmp_path):
+        _write_route_config(monkeypatch, tmp_path, _entry("my-proxy", "http://proxy.test:4141/v1", 500000))
+        assert _context_length("http://proxy.test:4141") is None

@@ -54,7 +54,7 @@ class TurnFacadeMixin:
         relay_metadata: Optional[dict[str, Any]] = None,
         title_user_message: Optional[str]=None,
         prelude: Optional[Generator]=None,
-        *, hold_silence_reply: bool = False,
+        *, hold_silence_reply: bool = False, message_timestamp_handling: str="agent",
     ) -> dict[str, Any]:
         """Forwarder — see ``agent.conversation_loop.run_conversation``."""
         # An agent built before a plugin began running its profile elsewhere (a cached gateway or
@@ -198,6 +198,7 @@ class TurnFacadeMixin:
                         title_user_message=title_user_message,
                         prelude=prelude,
                         hold_silence_reply=hold_silence_reply,
+                        message_timestamp_handling=message_timestamp_handling,
                     )
                 finally:
                     # Post-loop relay/task finalization must not receive a late refresh interrupt;

@@ -56,6 +56,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # own attachments back (#110662). Read per profile from that profile's config;
     # a remote (ssh) workspace keeps the profile home dir either way.
     "attachments": AttachmentsSection.defaults(),
+    # Global opt-in for non-gateway agent entrypoints. None preserves the
+    # legacy gateway.message_timestamps.enabled fallback for those paths.
+    "message_timestamps": {"enabled": None},
+
     "agent": {
         # Turn cap. null = unlimited (default; caps caused silent mid-task truncation). Positive int
         # caps; "none"/"unlimited"/"inf"/0/-1 also mean unlimited (resolve_turn_limit).
